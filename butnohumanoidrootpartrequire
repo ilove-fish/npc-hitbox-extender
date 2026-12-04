@@ -2,10 +2,10 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
 
-local MIN_SIZE, MAX_SIZE = 1, 10000
+local MIN_SIZE, MAX_SIZE = 1, 100000
 local cfg = {
     Enabled = false,
-    Size = 50,
+    Size = 0,
     Transparency = 0.7,
     Keybind = Enum.KeyCode.RightControl,
 }
@@ -85,7 +85,7 @@ end
 
 -- GUI
 local gui = Instance.new("ScreenGui")
-gui.Name = "NPCHitbox"
+gui.Name = "npc hitbox extender by FishNamedKay"
 gui.ResetOnSpawn = false
 local ok = pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
 if not ok or not gui.Parent then gui.Parent = lp and lp:WaitForChild("PlayerGui") or Players.LocalPlayer:WaitForChild("PlayerGui") end
