@@ -1,0 +1,186 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+
+local MIN_SIZE, MAX_SIZE = 1, 10000
+local cfg = {
+    Enabled = false,
+    Size = 50,
+    Transparency = 0.7,
+    Keybind = Enum.KeyCode.RightControl,
+}
+local PART_PRIORITY = {"HumanoidRootPart", "UpperTorso", "Torso", "Head"}
+
+-- model -> {part, orig}
+local tracked = setmetatable({}, {__mode = "k"})
+
+local function getTargetPart(model)
+    for _, name in ipairs(PART_PRIORITY) do
+        local p = model:FindFirstChild(name)
+        if p and p:IsA("BasePart") then return p end
+    end
+    if model.PrimaryPart then return model.PrimaryPart end
+    return model:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function restore(data)
+    local o = data.orig
+    if o and data.part and data.part.Parent then
+        data.part.Size = o.Size
+        data.part.Transparency = o.Transparency
+        data.part.CanCollide = o.CanCollide
+        data.part.Massless = o.Massless
+    end
+    data.orig = nil
+end
+
+local function apply(model, data)
+    local part = data.part
+    if not part or not part.Parent or not part:IsDescendantOf(model) then
+        part = getTargetPart(model)
+        data.part, data.orig = part, nil
+    end
+    if not part then return end
+
+    if not data.orig then
+        data.orig = {
+            Size = part.Size,
+            Transparency = part.Transparency,
+            CanCollide = part.CanCollide,
+            Massless = part.Massless,
+        }
+    end
+
+    local s = Vector3.new(cfg.Size, cfg.Size, cfg.Size)
+    if part.Size ~= s then part.Size = s end
+    part.Transparency = cfg.Transparency
+    part.CanCollide = false
+    part.Massless = true
+end
+
+local function track(inst)
+    if not inst:IsA("Humanoid") then return end
+    local model = inst.Parent
+    if not model or not model:IsA("Model") then return end
+    if Players:GetPlayerFromCharacter(model) then return end
+    if not tracked[model] then tracked[model] = {} end
+end
+
+for _, v in ipairs(workspace:GetDescendants()) do track(v) end
+workspace.DescendantAdded:Connect(function(v) task.defer(track, v) end)
+
+RunService.Heartbeat:Connect(function()
+    if not cfg.Enabled then return end
+    for model, data in pairs(tracked) do
+        if model.Parent then apply(model, data) end
+    end
+end)
+
+local function setEnabled(state)
+    cfg.Enabled = state
+    if not state then
+        for _, data in pairs(tracked) do restore(data) end
+    end
+end
+
+-- GUI
+local gui = Instance.new("ScreenGui")
+gui.Name = "NPCHitbox"
+gui.ResetOnSpawn = false
+local ok = pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
+if not ok or not gui.Parent then gui.Parent = lp and lp:WaitForChild("PlayerGui") or Players.LocalPlayer:WaitForChild("PlayerGui") end
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.fromOffset(190, 120)
+frame.Position = UDim2.fromOffset(20, 120)
+frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Parent = gui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 26)
+title.BackgroundTransparency = 1
+title.Text = "NPC Hitbox Extender"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 14
+title.Parent = frame
+
+local toggle = Instance.new("TextButton")
+toggle.Size = UDim2.new(1, -20, 0, 30)
+toggle.Position = UDim2.fromOffset(10, 32)
+toggle.BackgroundColor3 = Color3.fromRGB(170, 50, 50)
+toggle.Text = "OFF"
+toggle.TextColor3 = Color3.new(1, 1, 1)
+toggle.Font = Enum.Font.GothamBold
+toggle.TextSize = 14
+toggle.Parent = frame
+Instance.new("UICorner", toggle).CornerRadius = UDim.new(0, 6)
+
+local box = Instance.new("TextBox")
+box.Size = UDim2.new(1, -20, 0, 28)
+box.Position = UDim2.fromOffset(10, 68)
+box.BackgroundColor3 = Color3.fromRGB(45, 45, 52)
+box.Text = tostring(cfg.Size)
+box.PlaceholderText = "Size (1-10000)"
+box.TextColor3 = Color3.new(1, 1, 1)
+box.Font = Enum.Font.Gotham
+box.TextSize = 14
+box.ClearTextOnFocus = false
+box.Parent = frame
+Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
+
+local hint = Instance.new("TextLabel")
+hint.Size = UDim2.new(1, 0, 0, 18)
+hint.Position = UDim2.fromOffset(0, 98)
+hint.BackgroundTransparency = 1
+hint.Text = "Keybind: RightCtrl"
+hint.TextColor3 = Color3.fromRGB(150, 150, 150)
+hint.Font = Enum.Font.Gotham
+hint.TextSize = 11
+hint.Parent = frame
+
+local function refreshToggle()
+    toggle.Text = cfg.Enabled and "ON" or "OFF"
+    toggle.BackgroundColor3 = cfg.Enabled and Color3.fromRGB(50, 160, 70) or Color3.fromRGB(170, 50, 50)
+end
+
+toggle.Activated:Connect(function()
+    setEnabled(not cfg.Enabled)
+    refreshToggle()
+end)
+
+box.FocusLost:Connect(function()
+    local n = tonumber(box.Text)
+    if n then
+        cfg.Size = math.clamp(n, MIN_SIZE, MAX_SIZE)
+    end
+    box.Text = tostring(cfg.Size)
+end)
+
+UIS.InputBegan:Connect(function(input, gpe)
+    if gpe then return end
+    if input.KeyCode == cfg.Keybind then
+        setEnabled(not cfg.Enabled)
+        refreshToggle()
+    end
+end)
+
+-- drag (mouse + touch)
+local dragging, dragStart, startPos
+frame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging, dragStart, startPos = true, input.Position, frame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+UIS.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local d = input.Position - dragStart
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    end
+end)
